@@ -205,3 +205,35 @@ TEST_F(KeepsSafeDistancePrecPredicateTest, SetBasedMustMay) {
     EXPECT_TRUE(predMust.booleanEvaluation(30, world, ego, obsBehind, {"0.0"}, true));
     EXPECT_TRUE(predMay.booleanEvaluation(30, world, ego, obsBehind, {"0.0"}, true));
 }
+
+// keeps_safe_distance_prec and its may-version are true if undefined, the must-version is false (under-approximation)
+TEST_F(KeepsSafeDistancePrecPredicateTest, UndefinedEvaluation) {
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    KeepsSafeDistancePrecMustPredicate predMust;
+    KeepsSafeDistancePrecMayPredicate predMay;
+    situation.forEach([&](size_t timeStep, const auto &k, const auto &p) {
+        EXPECT_NO_THROW(EXPECT_TRUE(pred.booleanEvaluation(timeStep, situation.world, k, p)));
+        EXPECT_NO_THROW(EXPECT_FALSE(predMust.booleanEvaluation(timeStep, situation.world, k, p, {"0.0"}, true)));
+        EXPECT_NO_THROW(EXPECT_TRUE(predMay.booleanEvaluation(timeStep, situation.world, k, p, {"0.0"}, true)));
+        EXPECT_NO_THROW(EXPECT_GT(pred.robustEvaluation(timeStep, situation.world, k, p), 0));
+        EXPECT_NO_THROW(EXPECT_LT(predMust.robustEvaluation(timeStep, situation.world, k, p, {"0.0"}, true), 0));
+        EXPECT_NO_THROW(EXPECT_GT(predMay.robustEvaluation(timeStep, situation.world, k, p, {"0.0"}, true), 0));
+        EXPECT_NO_THROW(EXPECT_GT(pred.constraintEvaluation(timeStep, situation.world, k, p).realValuedConstraint, 0));
+    });
+}
+
+TEST_F(KeepsSafeDistancePrecPredicateTest, NonPrecedingVehicle) {
+    // p behind k on the road: safe distance not applicable, as documented
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    EXPECT_TRUE(pred.booleanEvaluation(0, situation.world, situation.ahead, situation.ego));
+}
+
+// set-based occupancy of the pth/kth vehicle outside of the projection domain of the other vehicle: the direction of
+// the fallback is sound, i.e., may over-approximates (true) and must under-approximates (false)
+TEST_F(KeepsSafeDistancePrecPredicateTest, SetBasedOccupancyOutsideProjectionDomain) {
+    const auto situation{utils_predicate_test::create_set_based_far_obstacle_situation()};
+    EXPECT_NO_THROW(EXPECT_FALSE(KeepsSafeDistancePrecMustPredicate().booleanEvaluation(
+        30, situation.world, situation.ego, situation.farObstacle, {"0.0"}, true)));
+    EXPECT_NO_THROW(EXPECT_TRUE(KeepsSafeDistancePrecMayPredicate().booleanEvaluation(
+        30, situation.world, situation.ego, situation.farObstacle, {"0.0"}, true)));
+}

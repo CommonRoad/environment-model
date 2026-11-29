@@ -120,3 +120,8 @@ TEST_F(TestInSingleLanePredicate, SetBasedMustMay) {
     EXPECT_EQ(predMay.booleanEvaluation(0, worldSetBased, ego, {}, {}, true),
               pred.booleanEvaluation(0, worldSetBased, ego, {}, {}, true));
 }
+
+TEST_F(TestInSingleLanePredicate, UndefinedEvaluationOffRoad) {
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    EXPECT_NO_THROW(pred.booleanEvaluation(0, situation.world, situation.offRoad, situation.ego));
+}

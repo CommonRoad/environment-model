@@ -1,5 +1,6 @@
 #include "test_causes_braking_intersection_predicate.h"
 #include "../../interfaces/utility_functions.h"
+#include "../utils_predicate_test.h"
 #include "commonroad_cpp/interfaces/commonroad/input_utils.h"
 #include "commonroad_cpp/obstacle/obstacle.h"
 #include <boost/algorithm/string/classification.hpp>
@@ -9,6 +10,8 @@
 #include <commonroad_cpp/obstacle/occupancy.h>
 #include <commonroad_cpp/predicates/braking/causes_braking_intersection_may_predicate.h>
 #include <commonroad_cpp/predicates/braking/causes_braking_intersection_must_predicate.h>
+#include <commonroad_cpp/predicates/intersection/in_intersection_conflict_area_may_predicate.h>
+#include <commonroad_cpp/predicates/intersection/on_incoming_left_of_predicate.h>
 #include <commonroad_cpp/roadNetwork/lanelet/lane.h>
 
 void CausesBrakingIntersectionPredicateTest::SetUp() {}
@@ -118,4 +121,23 @@ TEST_F(CausesBrakingIntersectionPredicateTest, SetBasedMustMaySmallOccupancy) {
     }
     EXPECT_TRUE(predMay.booleanEvaluation(29, world, ego, obsStrip, {}, true));
     EXPECT_FALSE(predMust.booleanEvaluation(29, world, ego, obsStrip, {}, true));
+}
+
+TEST_F(CausesBrakingIntersectionPredicateTest, UndefinedEvaluation) {
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    CausesBrakingIntersectionMayPredicate predMay;
+    CausesBrakingIntersectionMustPredicate predMust;
+    InIntersectionConflictAreaMayPredicate conflictMay;
+    OnIncomingLeftOfPredicate onIncomingLeftOf;
+    situation.forEach([&](size_t timeStep, const auto &k, const auto &p) {
+        EXPECT_NO_THROW(EXPECT_FALSE(pred.booleanEvaluation(timeStep, situation.world, k, p)));
+        EXPECT_NO_THROW(EXPECT_FALSE(predMust.booleanEvaluation(timeStep, situation.world, k, p, {}, true)));
+        EXPECT_NO_THROW(EXPECT_FALSE(onIncomingLeftOf.booleanEvaluation(timeStep, situation.world, k, p)));
+        EXPECT_NO_THROW(conflictMay.booleanEvaluation(timeStep, situation.world, k, p, {}, true));
+    });
+    EXPECT_TRUE(conflictMay.booleanEvaluation(utils_predicate_test::noStateTimeStep, situation.world, situation.ego,
+                                              situation.ahead, {}, true));
+    // the may-version is true if undefined (set-based evaluation of a vehicle without reference lane)
+    EXPECT_NO_THROW(EXPECT_TRUE(predMay.booleanEvaluation(utils_predicate_test::noStateTimeStep, situation.world,
+                                                          situation.ego, situation.ahead, {}, true)));
 }

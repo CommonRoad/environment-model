@@ -137,3 +137,9 @@ TEST_F(LeftOfPredicateTest, SetBasedPrediction) {
     EXPECT_FALSE(pred.booleanEvaluation(30, world, ego, obs2, {}, true));
     EXPECT_FALSE(pred.booleanEvaluation(30, world, ego, obs3, {}, true));
 }
+
+TEST_F(LeftOfPredicateTest, UndefinedEvaluation) {
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    EXPECT_NO_THROW(EXPECT_FALSE(pred.booleanEvaluation(utils_predicate_test::noStateTimeStep, situation.world,
+                                                        situation.ego, situation.ahead)));
+}

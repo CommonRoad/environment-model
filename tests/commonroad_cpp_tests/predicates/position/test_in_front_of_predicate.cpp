@@ -173,3 +173,34 @@ TEST_F(TestInFrontOfPredicate, SetBasedMustMay) {
     EXPECT_DOUBLE_EQ(predMay.robustEvaluation(0, world, ego, obs1, {}, false),
                      pred.robustEvaluation(0, world, ego, obs1, {}, false));
 }
+
+TEST_F(TestInFrontOfPredicate, EvaluationOnRoad) {
+    // the predicates are not constant: with both vehicles on the road, they are evaluated as before
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    EXPECT_TRUE(InFrontOfPredicate().booleanEvaluation(0, situation.world, situation.ego, situation.ahead));
+    EXPECT_FALSE(InFrontOfPredicate().booleanEvaluation(0, situation.world, situation.ahead, situation.ego));
+}
+
+// in_front_of and its must-version are false if undefined, the may-version is true (over-approximation)
+TEST_F(TestInFrontOfPredicate, UndefinedEvaluation) {
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    InFrontOfMustPredicate predMust;
+    InFrontOfMayPredicate predMay;
+    situation.forEach([&](size_t timeStep, const auto &k, const auto &p) {
+        EXPECT_NO_THROW(EXPECT_FALSE(pred.booleanEvaluation(timeStep, situation.world, k, p)));
+        EXPECT_NO_THROW(EXPECT_FALSE(predMust.booleanEvaluation(timeStep, situation.world, k, p, {"0.0"}, true)));
+        EXPECT_NO_THROW(EXPECT_TRUE(predMay.booleanEvaluation(timeStep, situation.world, k, p, {"0.0"}, true)));
+        EXPECT_NO_THROW(EXPECT_LT(pred.robustEvaluation(timeStep, situation.world, k, p), 0));
+        EXPECT_NO_THROW(EXPECT_GT(predMay.robustEvaluation(timeStep, situation.world, k, p, {"0.0"}, true), 0));
+    });
+}
+
+// set-based occupancy of the pth/kth vehicle outside of the projection domain of the other vehicle: the direction of
+// the fallback is sound, i.e., may over-approximates (true) and must under-approximates (false)
+TEST_F(TestInFrontOfPredicate, SetBasedOccupancyOutsideProjectionDomain) {
+    const auto situation{utils_predicate_test::create_set_based_far_obstacle_situation()};
+    EXPECT_NO_THROW(EXPECT_TRUE(InFrontOfMayPredicate().booleanEvaluation(30, situation.world, situation.ego,
+                                                                          situation.farObstacle, {}, true)));
+    EXPECT_NO_THROW(EXPECT_FALSE(InFrontOfMustPredicate().booleanEvaluation(30, situation.world, situation.ego,
+                                                                            situation.farObstacle, {}, true)));
+}

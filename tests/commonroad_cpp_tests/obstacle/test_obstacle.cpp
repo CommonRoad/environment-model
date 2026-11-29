@@ -1,5 +1,6 @@
 #include "test_obstacle.h"
 #include "../interfaces/utility_functions.h"
+#include "../predicates/utils_predicate_test.h"
 #include "commonroad_cpp/obstacle/obstacle_operations.h"
 #include "commonroad_cpp/roadNetwork/road_network.h"
 #include <commonroad_cpp/geometry/circle.h>
@@ -601,4 +602,35 @@ TEST_F(ObstacleTest, SetBasedKinematicBounds) {
     const auto ccs{std::make_shared<geometry::CurvilinearCoordinateSystem>(referencePath, 20.0, 0.1, 5.0)};
     EXPECT_NEAR(obs->frontS(1, ccs, true), -1.0, 1e-6);
     EXPECT_NEAR(obs->rearS(1, ccs, true), -2.5, 1e-6);
+}
+
+TEST_F(ObstacleTest, GapInTrajectoryThrowsLogicError) {
+    // a vehicle exists at time step 1 (between its first and last time step), but has no state there: not a
+    // missing state in the sense of a non-existing vehicle, so it fails loudly
+    const auto state0{std::make_shared<State>(0, 10, 2, 10, 0, 0)};
+    const auto state2{std::make_shared<State>(2, 12, 2, 10, 0, 0)};
+    const auto gap{std::make_shared<Obstacle>(5, ObstacleRole::DYNAMIC, state0, ObstacleType::car, 50, 10, 3, -10, 0.3,
+                                              state_map_t{std::pair<int, std::shared_ptr<State>>(0, state0),
+                                                          std::pair<int, std::shared_ptr<State>>(2, state2)},
+                                              5, 2)};
+    EXPECT_TRUE(gap->timeStepExists(1));
+    EXPECT_THROW(gap->getStateByTimeStep(1), std::logic_error);
+    try {
+        gap->getStateByTimeStep(1);
+        FAIL();
+    } catch (const MissingStateError &) {
+        FAIL() << "a gap in a trajectory must not be reported as MissingStateError";
+    } catch (const std::logic_error &) {
+    }
+    EXPECT_THROW(gap->getStateByTimeStep(utils_predicate_test::noStateTimeStep), MissingStateError);
+}
+
+TEST_F(ObstacleTest, SetBasedOccupancyOutsideProjectionDomainThrows) {
+    // occupancy at time step 30 far away from the reference lane of the ego vehicle
+    const auto situation{utils_predicate_test::create_set_based_far_obstacle_situation()};
+    const auto ccs{
+        situation.ego->getReferenceLane(situation.world->getRoadNetwork(), 30)->getCurvilinearCoordinateSystem()};
+    EXPECT_THROW(situation.farObstacle->frontS(30, ccs, true), CurvilinearProjectionError);
+    // no occupancy at this time step: the vehicle does not exist, i.e., a missing state
+    EXPECT_THROW(situation.farObstacle->frontS(31, ccs, true), MissingStateError);
 }

@@ -1,14 +1,46 @@
 #pragma once
 
+#include <geometry/clcs_exceptions.h>
+#include <limits>
 #include <memory>
+#include <utility>
 
 #include "commonroad_cpp/auxiliaryDefs/structs.h"
 #include "commonroad_cpp/auxiliaryDefs/timer.h"
 
+#include "commonroad_cpp/obstacle/obstacle.h"
 #include "predicate_parameter_collection.h"
 
-class Obstacle;
 class World;
+
+namespace predicate_utils {
+/**
+ * Evaluates a predicate computation and returns a fixed value if an obstacle quantity it relies on is undefined.
+ *
+ * Several predicates are only meaningful behind a guard, e.g., keeps_safe_distance_prec(x_k, x_p) behind
+ * succeeds(x_k, x_p). In an unguarded situation, the curvilinear projection of an obstacle can be undefined (no
+ * reference lane, position outside the projection domain) or an obstacle has no state at the time step. Instead of
+ * throwing, such a predicate returns a documented value, so that it is a total Boolean function. This keeps the
+ * verdict independent of the order in which the operands of a conjunction or disjunction are evaluated.
+ *
+ * @tparam T Return type of the computation.
+ * @tparam F Callable returning T.
+ * @param fallback Value to return if a quantity is undefined.
+ * @param evaluation Computation to evaluate.
+ * @return Result of the computation, or fallback.
+ */
+template <typename T, typename F> T valueIfUndefined(const T &fallback, F &&evaluation) {
+    try {
+        return std::forward<F>(evaluation)();
+    } catch (const CurvilinearProjectionError &) {
+        return fallback;
+    } catch (const MissingStateError &) {
+        return fallback;
+    } catch (const geometry::ProjectionDomainError &) {
+        return fallback;
+    }
+}
+} // namespace predicate_utils
 
 /**
  * Interface for a predicate.
@@ -148,6 +180,24 @@ class CommonRoadPredicate {
      * @return Boolean indicating whether predicate is vehicle dependent.
      */
     [[nodiscard]] bool isVehicleDependent() const;
+
+    /**
+     * Value of the boolean evaluation if a quantity it relies on is undefined, e.g., a vehicle has no reference lane,
+     * is outside the projection domain, or has no state at the time step (see predicate_utils::valueIfUndefined).
+     * Rules use such predicates behind a guard, for which the value is irrelevant. Default: false. A may-version
+     * over-approximates, so it returns true; a must-version under-approximates, so it returns false.
+     *
+     * @return Boolean value of the predicate if it is undefined.
+     */
+    [[nodiscard]] virtual bool undefinedValue() const;
+
+    /**
+     * Value of the robustness (and constraint) evaluation if a quantity it relies on is undefined: +infinity if
+     * undefinedValue() is true, otherwise -infinity.
+     *
+     * @return Robustness if the predicate is undefined.
+     */
+    [[nodiscard]] double undefinedRobustness() const;
 
   protected:
     /**
