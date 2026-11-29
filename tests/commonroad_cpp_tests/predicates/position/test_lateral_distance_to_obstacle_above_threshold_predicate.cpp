@@ -168,3 +168,10 @@ TEST_F(TestLateralDistanceToObstacleAboveThresholdPredicate, RobustEvaluation) {
 TEST_F(TestLateralDistanceToObstacleAboveThresholdPredicate, ConstraintEvaluation) {
     EXPECT_THROW(pred.constraintEvaluation(0, {}, obstacleOne, egoVehicle), std::runtime_error);
 }
+
+TEST_F(TestLateralDistanceToObstacleAboveThresholdPredicate, UndefinedEvaluation) {
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    situation.forEach([&](size_t timeStep, const auto &k, const auto &p) {
+        EXPECT_NO_THROW(EXPECT_TRUE(pred.booleanEvaluation(timeStep, situation.world, k, p, {"100.0"})));
+    });
+}

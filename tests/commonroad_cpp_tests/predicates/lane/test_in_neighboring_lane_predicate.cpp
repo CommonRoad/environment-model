@@ -424,3 +424,11 @@ TEST_F(TestInNeighboringLanePredicate, SetBasedPrediction) {
     EXPECT_FALSE(pred.booleanEvaluation(25, world, ego, obs2, {"right"}, true));
     EXPECT_FALSE(pred.booleanEvaluation(25, world, ego, obs3, {"right"}, true));
 }
+
+TEST_F(TestInNeighboringLanePredicate, UndefinedEvaluation) {
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    situation.forEach([&](size_t timeStep, const auto &k, const auto &p) {
+        EXPECT_NO_THROW(EXPECT_FALSE(pred.booleanEvaluation(timeStep, situation.world, k, p, {"left"})));
+        EXPECT_NO_THROW(EXPECT_FALSE(pred.booleanEvaluation(timeStep, situation.world, k, p, {"right"})));
+    });
+}
