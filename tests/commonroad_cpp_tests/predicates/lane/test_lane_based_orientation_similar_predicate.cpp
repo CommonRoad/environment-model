@@ -100,3 +100,14 @@ TEST_F(LaneBasedOrientationSimilarPredicateTest, SetBasedMustMay) {
     EXPECT_EQ(predMust.booleanEvaluation(1, world, obstacleOne, obstacleTwo, {}, false),
               pred.booleanEvaluation(1, world, obstacleOne, obstacleTwo, {}, false));
 }
+
+TEST_F(LaneBasedOrientationSimilarPredicateTest, UndefinedEvaluation) {
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    LaneBasedOrientationSimilarMustPredicate predMust;
+    LaneBasedOrientationSimilarMayPredicate predMay;
+    situation.forEach([&](size_t timeStep, const auto &k, const auto &p) {
+        EXPECT_NO_THROW(EXPECT_FALSE(pred.booleanEvaluation(timeStep, situation.world, k, p)));
+        EXPECT_NO_THROW(EXPECT_FALSE(predMust.booleanEvaluation(timeStep, situation.world, k, p, {}, true)));
+        EXPECT_NO_THROW(EXPECT_TRUE(predMay.booleanEvaluation(timeStep, situation.world, k, p, {}, true)));
+    });
+}

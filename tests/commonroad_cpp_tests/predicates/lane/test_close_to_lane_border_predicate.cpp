@@ -1,7 +1,10 @@
 
 #include "test_close_to_lane_border_predicate.h"
+#include "../../interfaces/utility_functions.h"
 #include "../utils_predicate_test.h"
 #include "commonroad_cpp/interfaces/commonroad/input_utils.h"
+#include "commonroad_cpp/obstacle/obstacle.h"
+#include "commonroad_cpp/world.h"
 #include <boost/algorithm/string/classification.hpp>
 #include <boost/algorithm/string/split.hpp>
 
@@ -111,4 +114,28 @@ TEST_F(CloseToLaneBorderPredicateTest, RobustEvaluation) {
 
 TEST_F(CloseToLaneBorderPredicateTest, ConstraintEvaluation) {
     EXPECT_THROW(pred.constraintEvaluation(0, world, egoVehicle), std::runtime_error);
+}
+
+TEST_F(CloseToLaneBorderPredicateTest, OutsideProjectionDomain) {
+    // R_G8 scenario: obstacle 1000 occupies a lane (crossing road) whose curvilinear coordinate system cannot project
+    // it
+    const auto scenario{
+        InputUtils::getDataFromCommonRoad(TestUtils::getTestScenarioDirectory() +
+                                          "/predicates/DEU_TestRightBeforeLeft-1/DEU_TestRightBeforeLeft-1_3_T-1.pb")};
+    auto obstacles{scenario.obstacles};
+    const auto egoIt{std::find_if(obstacles.begin(), obstacles.end(),
+                                  [](const std::shared_ptr<Obstacle> &obs) { return obs->getId() == 1001; })};
+    const auto scenarioEgo{*egoIt};
+    obstacles.erase(egoIt);
+    const auto wp{WorldParameters(RoadNetworkParameters(), SensorParameters(250, 250),
+                                  ActuatorParameters::egoDefaults(), TimeParameters(0, 0.3, scenario.timeStepSize),
+                                  ActuatorParameters::vehicleDefaults())};
+    const auto scenarioWorld{std::make_shared<World>("testWorld", 0, scenario.roadNetwork,
+                                                     std::vector<std::shared_ptr<Obstacle>>{scenarioEgo}, obstacles,
+                                                     scenario.timeStepSize, wp)};
+    const auto obstacle{scenarioWorld->findObstacle(1000)};
+    for (const auto &side : {"left", "right"})
+        EXPECT_NO_THROW(EXPECT_FALSE(pred.booleanEvaluation(0, scenarioWorld, obstacle, nullptr, {side})));
+    // no state at the time step
+    EXPECT_NO_THROW(EXPECT_FALSE(pred.booleanEvaluation(1000, scenarioWorld, obstacle, nullptr, {"left"})));
 }

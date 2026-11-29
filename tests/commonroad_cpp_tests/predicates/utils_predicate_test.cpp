@@ -5,8 +5,14 @@
 
 #include "utils_predicate_test.h"
 
+#include "../interfaces/utility_functions.h"
+#include "commonroad_cpp/geometry/polygon.h"
+#include "commonroad_cpp/interfaces/commonroad/input_utils.h"
+#include "commonroad_cpp/obstacle/obstacle.h"
+#include "commonroad_cpp/obstacle/occupancy.h"
 #include "commonroad_cpp/roadNetwork/regulatoryElements/stop_line.h"
 #include "commonroad_cpp/roadNetwork/regulatoryElements/traffic_sign.h"
+#include "commonroad_cpp/world.h"
 
 namespace utils_predicate_test {
 std::shared_ptr<RoadNetwork> create_road_network(const std::set<LaneletType> &laneletTypeLaneletOne,
@@ -623,6 +629,45 @@ std::shared_ptr<RoadNetwork> create_road_network_users(const std::set<ObstacleTy
                                           {LaneletType::mainCarriageWay}, userOneWayLanelet, userBidirectionalLanelet));
 
     return std::make_shared<RoadNetwork>(RoadNetwork({lanelet}, SupportedTrafficSignCountry::GERMANY));
+}
+
+std::shared_ptr<Obstacle> create_obstacle(size_t id, double x, double y) {
+    const auto state0{std::make_shared<State>(0, x, y, 10, 0, 0)};
+    const auto state1{std::make_shared<State>(1, x + 1, y, 10, 0, 0)};
+    return std::make_shared<Obstacle>(id, ObstacleRole::DYNAMIC, state0, ObstacleType::car, 50, 10, 3, -10, 0.3,
+                                      state_map_t{std::pair<int, std::shared_ptr<State>>(0, state0),
+                                                  std::pair<int, std::shared_ptr<State>>(1, state1)},
+                                      5, 2);
+}
+
+UnguardedSituation create_unguarded_situation() {
+    UnguardedSituation situation;
+    situation.ego = create_obstacle(1, 10, 2);
+    situation.ahead = create_obstacle(2, 30, 2);
+    situation.offRoad = create_obstacle(3, 1000, 1000);
+    situation.world = std::make_shared<World>(
+        "testWorld", 0, create_road_network(),
+        std::vector<std::shared_ptr<Obstacle>>{situation.ego, situation.ahead, situation.offRoad},
+        std::vector<std::shared_ptr<Obstacle>>{}, 0.1);
+    return situation;
+}
+
+SetBasedFarObstacleSituation create_set_based_far_obstacle_situation() {
+    const auto scenario{InputUtils::getDataFromCommonRoad(TestUtils::getTestScenarioDirectory() +
+                                                          "/set_based/ZAM_Augmentation-1_1_S-3.xml")};
+    SetBasedFarObstacleSituation situation;
+    situation.world = std::make_shared<World>("testWorld", 0, scenario.roadNetwork, scenario.obstacles,
+                                              std::vector<std::shared_ptr<Obstacle>>{}, 0.1);
+    situation.ego = situation.world->findObstacle(42);
+    const auto obs{situation.world->findObstacle(100)};
+    const auto params{obs->getActuatorParameters()};
+    situation.farObstacle = std::make_shared<Obstacle>(
+        2001, ObstacleRole::DYNAMIC, obs->getCurrentState(), ObstacleType::car, params.getVmax(), params.getAmax(),
+        params.getAmaxLong(), params.getAminLong(), 0.3, state_map_t{}, 4.5, 1.8);
+    situation.farObstacle->appendOccupancyToSetBasedPrediction(
+        std::make_shared<Occupancy>(30, std::make_shared<Polygon>(std::vector<vertex>{
+                                            {1e5, 1e5}, {1e5 + 5, 1e5}, {1e5 + 5, 1e5 + 2}, {1e5, 1e5 + 2}})));
+    return situation;
 }
 
 } // namespace utils_predicate_test

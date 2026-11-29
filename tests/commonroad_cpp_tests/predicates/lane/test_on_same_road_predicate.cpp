@@ -354,3 +354,14 @@ TEST_F(TestOnSameRoadPredicate, SetBasedMay) {
     }
     EXPECT_TRUE(predMay.booleanEvaluation(10, worldSetBased, ego, worldSetBased->findObstacle(100), {}, true));
 }
+
+TEST_F(TestOnSameRoadPredicate, UndefinedEvaluation) {
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    OnSameRoadMayPredicate predMay;
+    situation.forEach([&](size_t timeStep, const auto &k, const auto &p) {
+        EXPECT_NO_THROW(EXPECT_FALSE(pred.booleanEvaluation(timeStep, situation.world, k, p)));
+        EXPECT_NO_THROW(predMay.booleanEvaluation(timeStep, situation.world, k, p, {}, true));
+    });
+    EXPECT_TRUE(predMay.booleanEvaluation(utils_predicate_test::noStateTimeStep, situation.world, situation.ego,
+                                          situation.ahead, {}, true));
+}

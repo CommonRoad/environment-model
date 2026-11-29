@@ -163,3 +163,18 @@ TEST_F(TestInSameLanePredicate, SetBasedMustMay) {
     }
     EXPECT_FALSE(predMust.booleanEvaluation(3, worldSetBased, obs1, ego, {}, true));
 }
+
+TEST_F(TestInSameLanePredicate, UndefinedEvaluation) {
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    InSameLaneMustPredicate predMust;
+    InSameLaneMayPredicate predMay;
+    situation.forEach([&](size_t timeStep, const auto &k, const auto &p) {
+        EXPECT_NO_THROW(EXPECT_FALSE(pred.booleanEvaluation(timeStep, situation.world, k, p)));
+        EXPECT_NO_THROW(EXPECT_FALSE(predMust.booleanEvaluation(timeStep, situation.world, k, p, {}, true)));
+        EXPECT_NO_THROW(predMay.booleanEvaluation(timeStep, situation.world, k, p, {}, true));
+    });
+    EXPECT_TRUE(predMay.booleanEvaluation(utils_predicate_test::noStateTimeStep, situation.world, situation.ego,
+                                          situation.ahead, {}, true));
+    // on the road, the predicate is not constant
+    EXPECT_TRUE(pred.booleanEvaluation(0, situation.world, situation.ego, situation.ahead));
+}

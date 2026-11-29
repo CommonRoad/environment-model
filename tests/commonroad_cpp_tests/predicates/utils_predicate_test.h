@@ -5,8 +5,42 @@
 #include <set>
 
 class RoadNetwork;
+class Obstacle;
+class World;
 
 namespace utils_predicate_test {
+/** time step at which no obstacle of the situations below has a state */
+constexpr size_t noStateTimeStep{7};
+
+/** vehicle with states at time steps 0 and 1, moving along the x-axis with 10 m/s */
+std::shared_ptr<Obstacle> create_obstacle(size_t id, double x, double y);
+
+/**
+ * Situations in which predicates that rules use behind a guard are evaluated outside of this guard: k or p has no
+ * reference lane, or no state at the time step.
+ */
+struct UnguardedSituation {
+    std::shared_ptr<Obstacle> ego;     //**< on the road */
+    std::shared_ptr<Obstacle> ahead;   //**< on the road, in front of ego */
+    std::shared_ptr<Obstacle> offRoad; //**< outside of the road network: no reference lane */
+    std::shared_ptr<World> world;
+
+    template <typename F> void forEach(F &&check) const {
+        check(0, ego, offRoad);
+        check(0, offRoad, ego);
+        check(noStateTimeStep, ego, ahead);
+    }
+};
+UnguardedSituation create_unguarded_situation();
+
+/** Set-based scenario with a vehicle whose occupancy at time step 30 is outside the projection domain of the ego. */
+struct SetBasedFarObstacleSituation {
+    std::shared_ptr<World> world;
+    std::shared_ptr<Obstacle> ego;
+    std::shared_ptr<Obstacle> farObstacle;
+};
+SetBasedFarObstacleSituation create_set_based_far_obstacle_situation();
+
 std::shared_ptr<RoadNetwork>
 create_road_network(const std::set<LaneletType> &laneletTypeLaneletOne = {LaneletType::interstate},
                     const std::set<LaneletType> &laneletTypeLaneletTwo = {LaneletType::interstate});
