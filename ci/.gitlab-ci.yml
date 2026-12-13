@@ -10,7 +10,7 @@ stages:
   pull_policy: [always, if-not-present]
 
 image:
-  name: $CI_REGISTRY/tum-cps/commonroad-docker/ci-base:2025.2
+  name: $CI_REGISTRY/cps/commonroad/commonroad-docker/ci-base:2026.1
   <<: *pull_policy
 
 before_script:
@@ -81,7 +81,7 @@ build-ubuntu2204:
   cache:
     <<: *cache_dependency_archives
   image:
-    name: $CI_REGISTRY/tum-cps/commonroad-docker/ci-ubuntu2204:2025.2
+    name: $CI_REGISTRY/cps/commonroad/commonroad-docker/ci-ubuntu2204:2026.1
     <<: *pull_policy
   script:
     - cmake -G "Ninja Multi-Config" -S . -B build
@@ -93,7 +93,7 @@ build-clang:
   cache:
     <<: *cache_dependency_archives
   image:
-    name: $CI_REGISTRY/tum-cps/commonroad-docker/ci-clang:2025.2
+    name: $CI_REGISTRY/cps/commonroad/commonroad-docker/ci-clang:2026.1
     <<: *pull_policy
   parallel:
     matrix:
@@ -114,7 +114,7 @@ build-gcc:
   cache:
     <<: *cache_dependency_archives
   image:
-    name: $CI_REGISTRY/tum-cps/commonroad-docker/ci-gcc:2025.2
+    name: $CI_REGISTRY/cps/commonroad/commonroad-docker/ci-gcc:2026.1
     <<: *pull_policy
   parallel:
     matrix:
@@ -165,7 +165,7 @@ build-coverage:
 build-sdist:
   stage: compile
   image:
-    name: $CI_REGISTRY/tum-cps/commonroad-docker/wheelenv:2025.2
+    name: $CI_REGISTRY/cps/commonroad/commonroad-docker/wheelenv:2026.1
     <<: *pull_policy
   script:
     - python3 --version
