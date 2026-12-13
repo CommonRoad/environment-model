@@ -28,8 +28,8 @@ bool CloseToIntersectionPredicate::booleanEvaluation(const size_t timeStep, cons
         }
         while (!lanelets.empty()) {
             std::vector<std::shared_ptr<Lanelet>> tmp_succs;
-            // iterates all lanes in lanelets. If one is of the type "incoming", check the distance to the end and return
-            // true if it is smaller than the max distance to intersections
+            // iterates all lanes in lanelets. If one is of the type "incoming", check the distance to the end and
+            // return true if it is smaller than the max distance to intersections
             for (const std::shared_ptr<Lanelet> &lane : lanelets) {
                 if (lane->hasLaneletType(LaneletType::incoming)) {
                     if (resultIdsWithDistance.find(lane->getId())->second < closeToIntersectionMaxDistance)
