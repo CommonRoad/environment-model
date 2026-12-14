@@ -9,8 +9,12 @@ bool MakesUTurnPredicate::booleanEvaluation(size_t timeStep, const std::shared_p
                                             const std::shared_ptr<Obstacle> &obstacleP,
                                             const std::vector<std::string> &additionalFunctionParameters,
                                             bool setBased) {
-    auto orientationCcs{std::fabs(obstacleK->getCurvilinearOrientation(world->getRoadNetwork(), timeStep))};
-    return parameters.getParam("uTurnLower") <= orientationCcs and orientationCcs <= parameters.getParam("uTurnUpper");
+    // not defined if the vehicle has no reference lane or no state: does not make a u-turn
+    return predicate_utils::valueIfUndefined(undefinedValue(), [&] {
+        const auto orientationCcs{std::fabs(obstacleK->getCurvilinearOrientation(world->getRoadNetwork(), timeStep))};
+        return parameters.getParam("uTurnLower") <= orientationCcs and
+               orientationCcs <= parameters.getParam("uTurnUpper");
+    });
 }
 
 Constraint MakesUTurnPredicate::constraintEvaluation(size_t timeStep, const std::shared_ptr<World> &world,

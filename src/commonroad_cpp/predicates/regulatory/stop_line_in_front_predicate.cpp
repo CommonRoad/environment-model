@@ -15,18 +15,21 @@ bool StopLineInFrontPredicate::booleanEvaluation(size_t timeStep, const std::sha
                                                  const std::shared_ptr<Obstacle> &obstacleP,
                                                  const std::vector<std::string> &additionalFunctionParameters,
                                                  bool setBased) {
-    auto lanelets{obstacleK->getOccupiedLaneletsDrivingDirectionByShape(world->getRoadNetwork(), timeStep)};
-    return std::any_of(lanelets.begin(), lanelets.end(), [&](const std::shared_ptr<Lanelet> &lanelet) {
-        std::shared_ptr<StopLine> stopLine{lanelet->getStopLine()};
-        if (stopLine == nullptr)
-            return false;
+    // not defined if the vehicle has no state or reference lane: no stop line in front
+    return predicate_utils::valueIfUndefined(undefinedValue(), [&] {
+        auto lanelets{obstacleK->getOccupiedLaneletsDrivingDirectionByShape(world->getRoadNetwork(), timeStep)};
+        return std::any_of(lanelets.begin(), lanelets.end(), [&](const std::shared_ptr<Lanelet> &lanelet) {
+            std::shared_ptr<StopLine> stopLine{lanelet->getStopLine()};
+            if (stopLine == nullptr)
+                return false;
 
-        if (obstacle_operations::lineInFrontOfObstacle(stopLine->getPoints(), obstacleK, timeStep,
-                                                       world->getRoadNetwork()) and
-            obstacle_operations::minDistanceToPoint(timeStep, stopLine->getPoints(), obstacleK) <
-                parameters.getParam("stopLineDistance"))
-            return true;
-        return false;
+            if (obstacle_operations::lineInFrontOfObstacle(stopLine->getPoints(), obstacleK, timeStep,
+                                                           world->getRoadNetwork()) and
+                obstacle_operations::minDistanceToPoint(timeStep, stopLine->getPoints(), obstacleK) <
+                    parameters.getParam("stopLineDistance"))
+                return true;
+            return false;
+        });
     });
 }
 

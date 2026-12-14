@@ -11,44 +11,47 @@ bool CloseToIntersectionPredicate::booleanEvaluation(const size_t timeStep, cons
                                                      const std::shared_ptr<Obstacle> &obstacleP,
                                                      const std::vector<std::string> &additionalFunctionParameters,
                                                      bool setBased) {
-    const std::vector<std::shared_ptr<Lanelet>> occupiedLanelets =
-        obstacleK->getOccupiedLaneletsDrivingDirectionByShape(world->getRoadNetwork(), timeStep);
-    const auto closeToIntersectionMaxDistance{std::stod(additionalFunctionParameters.at(0))};
+    // not defined if the vehicle has no state or reference lane: not close to an intersection
+    return predicate_utils::valueIfUndefined(undefinedValue(), [&] {
+        const std::vector<std::shared_ptr<Lanelet>> occupiedLanelets =
+            obstacleK->getOccupiedLaneletsDrivingDirectionByShape(world->getRoadNetwork(), timeStep);
+        const auto closeToIntersectionMaxDistance{std::stod(additionalFunctionParameters.at(0))};
 
-    std::map<size_t, double> resultIdsWithDistance;
-    std::vector<std::shared_ptr<Lanelet>> lanelets;
-    for (const std::shared_ptr<Lanelet> &lanelet : occupiedLanelets) {
-        const auto centerEndOfLane = lanelet->getCenterVertices().back();
-        double distToEnd = obstacle_operations::drivingDistanceToCoordinatePoint(
-            centerEndOfLane.x, centerEndOfLane.y, world->getRoadNetwork(), obstacleK, timeStep);
-        resultIdsWithDistance.insert({lanelet->getId(), distToEnd});
-        lanelets.push_back(lanelet);
-    }
-    while (!lanelets.empty()) {
-        std::vector<std::shared_ptr<Lanelet>> tmp_succs;
-        // iterates all lanes in lanelets. If one is of the type "incoming", check the distance to the end and return
-        // true if it is smaller than the max distance to intersections
-        for (const std::shared_ptr<Lanelet> &lane : lanelets) {
-            if (lane->hasLaneletType(LaneletType::incoming)) {
-                if (resultIdsWithDistance.find(lane->getId())->second < closeToIntersectionMaxDistance)
-                    return true;
-            } else {
-                if (!lane->getSuccessors().empty()) {
-                    for (const std::shared_ptr<Lanelet> &successor : lane->getSuccessors()) {
-                        double distance =
-                            resultIdsWithDistance.find(lane->getId())->second + successor->getPathLength().back();
-                        if (resultIdsWithDistance.find(successor->getId()) == resultIdsWithDistance.end() and
-                            distance < closeToIntersectionMaxDistance) {
-                            tmp_succs.push_back(successor);
-                            resultIdsWithDistance.insert({successor->getId(), distance});
+        std::map<size_t, double> resultIdsWithDistance;
+        std::vector<std::shared_ptr<Lanelet>> lanelets;
+        for (const std::shared_ptr<Lanelet> &lanelet : occupiedLanelets) {
+            const auto centerEndOfLane = lanelet->getCenterVertices().back();
+            double distToEnd = obstacle_operations::drivingDistanceToCoordinatePoint(
+                centerEndOfLane.x, centerEndOfLane.y, world->getRoadNetwork(), obstacleK, timeStep);
+            resultIdsWithDistance.insert({lanelet->getId(), distToEnd});
+            lanelets.push_back(lanelet);
+        }
+        while (!lanelets.empty()) {
+            std::vector<std::shared_ptr<Lanelet>> tmp_succs;
+            // iterates all lanes in lanelets. If one is of the type "incoming", check the distance to the end and
+            // return true if it is smaller than the max distance to intersections
+            for (const std::shared_ptr<Lanelet> &lane : lanelets) {
+                if (lane->hasLaneletType(LaneletType::incoming)) {
+                    if (resultIdsWithDistance.find(lane->getId())->second < closeToIntersectionMaxDistance)
+                        return true;
+                } else {
+                    if (!lane->getSuccessors().empty()) {
+                        for (const std::shared_ptr<Lanelet> &successor : lane->getSuccessors()) {
+                            double distance =
+                                resultIdsWithDistance.find(lane->getId())->second + successor->getPathLength().back();
+                            if (resultIdsWithDistance.find(successor->getId()) == resultIdsWithDistance.end() and
+                                distance < closeToIntersectionMaxDistance) {
+                                tmp_succs.push_back(successor);
+                                resultIdsWithDistance.insert({successor->getId(), distance});
+                            }
                         }
                     }
                 }
             }
+            lanelets = tmp_succs;
         }
-        lanelets = tmp_succs;
-    }
-    return false;
+        return false;
+    });
 }
 
 double CloseToIntersectionPredicate::robustEvaluation(size_t timeStep, const std::shared_ptr<World> &world,

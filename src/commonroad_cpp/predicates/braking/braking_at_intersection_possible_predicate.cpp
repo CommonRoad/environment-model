@@ -9,31 +9,34 @@ bool BrakingAtIntersectionPossiblePredicate::booleanEvaluation(
     size_t timeStep, const std::shared_ptr<World> &world, const std::shared_ptr<Obstacle> &obstacleK,
     const std::shared_ptr<Obstacle> &obstacleP, const std::vector<std::string> &additionalFunctionParameters,
     bool setBased) {
-    double distanceIntersection{0.0};
+    // not defined if the vehicle has no state or cannot be projected onto the lanes: braking is not possible
+    return predicate_utils::valueIfUndefined(undefinedValue(), [&] {
+        double distanceIntersection{0.0};
 
-    const auto state = obstacleK->getStateByTimeStep(timeStep);
-    double brakingDistance{std::pow(state->getVelocity(), 2) /
-                           (2 * abs(parameters.getParam("intersectionBrakingPossible")))};
-    for (const auto &lane : lane_operations::createLanesBySingleLanelets(
-             obstacleK->getOccupiedLaneletsByShape(world->getRoadNetwork(), timeStep), world->getRoadNetwork(),
-             obstacleK->getSensorParameters().getFieldOfViewRear(),
-             obstacleK->getSensorParameters().getFieldOfViewFront(),
-             obstacleK->getRoadNetworkParameters().numIntersectionsPerDirectionLaneGeneration, {})) {
-        for (const auto &letLane : lane->getContainedLanelets()) {
-            if (letLane->hasLaneletType(LaneletType::incoming)) {
-                const auto ccs = lane->getCurvilinearCoordinateSystem();
-                auto curvPos{ccs->convertToCurvilinearCoords(letLane->getCenterVertices().back().x,
-                                                             letLane->getCenterVertices().back().y)};
-                auto ownPos{ccs->convertToCurvilinearCoords(state->getXPosition(), state->getYPosition())};
-                distanceIntersection = curvPos.x() - ownPos.x();
-                break;
+        const auto state = obstacleK->getStateByTimeStep(timeStep);
+        double brakingDistance{std::pow(state->getVelocity(), 2) /
+                               (2 * abs(parameters.getParam("intersectionBrakingPossible")))};
+        for (const auto &lane : lane_operations::createLanesBySingleLanelets(
+                 obstacleK->getOccupiedLaneletsByShape(world->getRoadNetwork(), timeStep), world->getRoadNetwork(),
+                 obstacleK->getSensorParameters().getFieldOfViewRear(),
+                 obstacleK->getSensorParameters().getFieldOfViewFront(),
+                 obstacleK->getRoadNetworkParameters().numIntersectionsPerDirectionLaneGeneration, {})) {
+            for (const auto &letLane : lane->getContainedLanelets()) {
+                if (letLane->hasLaneletType(LaneletType::incoming)) {
+                    const auto ccs = lane->getCurvilinearCoordinateSystem();
+                    auto curvPos{ccs->convertToCurvilinearCoords(letLane->getCenterVertices().back().x,
+                                                                 letLane->getCenterVertices().back().y)};
+                    auto ownPos{ccs->convertToCurvilinearCoords(state->getXPosition(), state->getYPosition())};
+                    distanceIntersection = curvPos.x() - ownPos.x();
+                    break;
+                }
             }
+            if (distanceIntersection != 0.0)
+                break;
         }
-        if (distanceIntersection != 0.0)
-            break;
-    }
 
-    return brakingDistance < distanceIntersection;
+        return brakingDistance < distanceIntersection;
+    });
 }
 
 Constraint BrakingAtIntersectionPossiblePredicate::constraintEvaluation(

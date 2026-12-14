@@ -111,3 +111,10 @@ TEST_F(CloseToStopLinePredicateTest, RobustEvaluation) {
 TEST_F(CloseToStopLinePredicateTest, ConstraintEvaluation) {
     EXPECT_THROW(pred.constraintEvaluation(0, world, obstacleOne, obstacleTwo), std::runtime_error);
 }
+
+TEST_F(CloseToStopLinePredicateTest, UndefinedEvaluation) {
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    situation.forEach([&](size_t timeStep, const auto &k, const auto &p) {
+        EXPECT_NO_THROW(EXPECT_FALSE(pred.booleanEvaluation(timeStep, situation.world, k, p, {})));
+    });
+}
