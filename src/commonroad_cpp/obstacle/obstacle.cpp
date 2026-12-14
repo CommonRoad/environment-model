@@ -967,11 +967,9 @@ Obstacle::getOccupiedLanesAndAdjacent(const std::shared_ptr<RoadNetwork> &roadNe
 
 void Obstacle::computeLanes(const std::shared_ptr<RoadNetwork> &roadNetwork, const bool considerHistory) {
     const size_t timeStamp{recordedStates.currentState->getTimeStep()};
-    const auto lanelets{getOccupiedLaneletsByShape(roadNetwork, timeStamp)};
-    const auto lanes{lane_operations::createLanesBySingleLanelets(
-        lanelets, roadNetwork, sensorParameters.getFieldOfViewRear(), sensorParameters.getFieldOfViewFront(),
-        roadNetworkParameters.numIntersectionsPerDirectionLaneGeneration, {})};
-    setOccupiedLanes(lanes, timeStamp);
+    // same computation as for all other time steps, so that the occupied lanes do not depend on whether they are
+    // requested first by computeLanes or lazily by getOccupiedLanes
+    setOccupiedLanes(roadNetwork, timeStamp);
     if (!isStatic()) {
         for (const auto &time : getPredictionTimeSteps())
             setOccupiedLanes(roadNetwork, time);

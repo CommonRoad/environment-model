@@ -12,19 +12,22 @@ bool CloseToStopLinePredicate::booleanEvaluation(size_t timeStep, const std::sha
                                                  const std::shared_ptr<Obstacle> &obstacleP,
                                                  const std::vector<std::string> &additionalFunctionParameters,
                                                  bool setBased) {
-    auto lanelets{obstacleK->getOccupiedLaneletsDrivingDirectionByShape(world->getRoadNetwork(), timeStep)};
-    for (const auto &lanelet : lanelets) {
-        auto stopLine{lanelet->getStopLine()};
-        if (stopLine == nullptr)
-            continue;
+    // not defined if the vehicle has no state or reference lane: not close to a stop line
+    return predicate_utils::valueIfUndefined(undefinedValue(), [&] {
+        auto lanelets{obstacleK->getOccupiedLaneletsDrivingDirectionByShape(world->getRoadNetwork(), timeStep)};
+        for (const auto &lanelet : lanelets) {
+            auto stopLine{lanelet->getStopLine()};
+            if (stopLine == nullptr)
+                continue;
 
-        if (obstacle_operations::lineInFrontOfObstacle(stopLine->getPoints(), obstacleK, timeStep,
-                                                       world->getRoadNetwork()) and
-            obstacle_operations::minDistanceToPoint(timeStep, stopLine->getPoints(), obstacleK) <
-                parameters.getParam("closeStopLineDistance"))
-            return true;
-    }
-    return false;
+            if (obstacle_operations::lineInFrontOfObstacle(stopLine->getPoints(), obstacleK, timeStep,
+                                                           world->getRoadNetwork()) and
+                obstacle_operations::minDistanceToPoint(timeStep, stopLine->getPoints(), obstacleK) <
+                    parameters.getParam("closeStopLineDistance"))
+                return true;
+        }
+        return false;
+    });
 }
 
 double CloseToStopLinePredicate::robustEvaluation(size_t timeStep, const std::shared_ptr<World> &world,

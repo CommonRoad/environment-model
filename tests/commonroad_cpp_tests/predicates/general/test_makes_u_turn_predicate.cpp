@@ -47,3 +47,10 @@ TEST_F(MakesUTurnPredicateTest, RobustEvaluation) {
 TEST_F(MakesUTurnPredicateTest, ConstraintEvaluation) {
     EXPECT_THROW(pred.constraintEvaluation(0, world, egoVehicle), std::runtime_error);
 }
+
+TEST_F(MakesUTurnPredicateTest, UndefinedEvaluation) {
+    const auto situation{utils_predicate_test::create_unguarded_situation()};
+    situation.forEach([&](size_t timeStep, const auto &k, const auto &p) {
+        EXPECT_NO_THROW(EXPECT_FALSE(pred.booleanEvaluation(timeStep, situation.world, k)));
+    });
+}
