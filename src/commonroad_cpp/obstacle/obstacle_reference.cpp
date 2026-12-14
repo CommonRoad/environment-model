@@ -24,14 +24,21 @@ obstacle_reference::computeRef(Obstacle &obstacle, const std::shared_ptr<RoadNet
             obstacle.getRoadNetworkParameters().numIntersectionsPerDirectionLaneGeneration, {})};
         refLaneTmp = obstacle_reference::computeRefGivenLanes(obstacle, roadNetwork, timeStep, lanes);
     }
-    if (refLaneTmp.empty() and obstacle.timeStepExists(timeStep - 1)) // use lanes from previous time step
-        for (size_t prevTime{timeStep - 1}; timeStep >= obstacle.getFirstTimeStep(); --timeStep)
-            refLaneTmp = obstacle_reference::computeRefGivenLanes(obstacle, roadNetwork, prevTime,
-                                                                  obstacle.getOccupiedLanes(roadNetwork, prevTime));
-    if (refLaneTmp.empty() and obstacle.timeStepExists(timeStep + 1)) // use next lanes from next time step
-        for (size_t prevTime{timeStep + 1}; timeStep <= obstacle.getFinalTimeStep(); ++timeStep)
-            refLaneTmp = obstacle_reference::computeRefGivenLanes(obstacle, roadNetwork, prevTime,
-                                                                  obstacle.getOccupiedLanes(roadNetwork, prevTime));
+    // use the lanes of the closest previous time step that yields a reference, otherwise of the closest next one
+    for (size_t prevTime{timeStep}; refLaneTmp.empty() and prevTime > obstacle.getFirstTimeStep();) {
+        --prevTime;
+        if (!obstacle.timeStepExists(prevTime))
+            break;
+        refLaneTmp = obstacle_reference::computeRefGivenLanes(obstacle, roadNetwork, prevTime,
+                                                              obstacle.getOccupiedLanes(roadNetwork, prevTime));
+    }
+    for (size_t nextTime{timeStep}; refLaneTmp.empty() and nextTime < obstacle.getFinalTimeStep();) {
+        ++nextTime;
+        if (!obstacle.timeStepExists(nextTime))
+            break;
+        refLaneTmp = obstacle_reference::computeRefGivenLanes(obstacle, roadNetwork, nextTime,
+                                                              obstacle.getOccupiedLanes(roadNetwork, nextTime));
+    }
 
     return refLaneTmp;
 }

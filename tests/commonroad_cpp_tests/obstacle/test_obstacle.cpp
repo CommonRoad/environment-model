@@ -435,6 +435,13 @@ TEST_F(ObstacleTest, SetReferenceGeneralScenario6) {
     auto globalIdRef{std::make_shared<size_t>(globalID)};
     roadNetworkScenario->setIdCounterRef(globalIdRef);
 
+    // obstacle 531 leaves the road network at time step 94: no reference lane exists at any time step from there on,
+    // and the fallback over the previous and next time steps must terminate (it looped forever before)
+    auto obsLeavingScenario{obstacle_operations::getObstacleById(obstaclesScenario, 531)};
+    EXPECT_NO_THROW(obsLeavingScenario->getReferenceLane(roadNetworkScenario, 93));
+    EXPECT_THROW(obsLeavingScenario->getReferenceLane(roadNetworkScenario, 94), CurvilinearProjectionError);
+    EXPECT_THROW(obsLeavingScenario->getReferenceLane(roadNetworkScenario, 121), CurvilinearProjectionError);
+
     auto obsOneScenario{obstacle_operations::getObstacleById(obstaclesScenario, 530)};
     // obstacle 531 leaves road network -> do not use for tests
     // sets occupied lanelet as lane as initial lanelet not part of new lane, e.g., in sidewalks where successors are
