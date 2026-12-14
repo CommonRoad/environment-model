@@ -457,7 +457,8 @@ TEST_F(ObstacleTest, SetReferenceGeneralScenario6) {
               obsTwoScenario->getReferenceLane(roadNetworkScenario, timeStep)->getContainedLanelets().back()->getId());
 
     timeStep = 121;
-    EXPECT_EQ(3, obsTwoScenario->getOccupiedLanes(roadNetworkScenario, timeStep).size());
+    // as on a fresh road network (lanes created for earlier requests are not taken over)
+    EXPECT_EQ(1, obsTwoScenario->getOccupiedLanes(roadNetworkScenario, timeStep).size());
     EXPECT_EQ(5, obsTwoScenario->getReferenceLane(roadNetworkScenario, timeStep)->getContainedLanelets().size());
     EXPECT_EQ(153,
               obsTwoScenario->getReferenceLane(roadNetworkScenario, timeStep)->getContainedLanelets().at(0)->getId());
@@ -468,7 +469,9 @@ TEST_F(ObstacleTest, SetReferenceGeneralScenario6) {
     auto obsThreeScenario{obstacle_operations::getObstacleById(obstaclesScenario, 547)};
     EXPECT_EQ(2, obsThreeScenario->getOccupiedLanes(roadNetworkScenario, timeStep).size());
     EXPECT_EQ(5, obsThreeScenario->getReferenceLane(roadNetworkScenario, timeStep)->getContainedLanelets().size());
-    EXPECT_EQ(253,
+    // the lanes 253-244-239-75-73 and 219-228-239-75-73 only differ before the obstacle's first position, so they tie;
+    // the tie is broken by the lanelet IDs
+    EXPECT_EQ(219,
               obsThreeScenario->getReferenceLane(roadNetworkScenario, timeStep)->getContainedLanelets().at(0)->getId());
     EXPECT_EQ(
         73, obsThreeScenario->getReferenceLane(roadNetworkScenario, timeStep)->getContainedLanelets().back()->getId());
@@ -480,6 +483,46 @@ TEST_F(ObstacleTest, SetReferenceGeneralScenario6) {
               obsThreeScenario->getReferenceLane(roadNetworkScenario, timeStep)->getContainedLanelets().at(0)->getId());
     EXPECT_EQ(
         76, obsThreeScenario->getReferenceLane(roadNetworkScenario, timeStep)->getContainedLanelets().back()->getId());
+}
+
+TEST_F(ObstacleTest, ReferenceLaneIndependentOfEarlierRequests) {
+    // the reference lane must not depend on the lanes requested before: querying the time steps in forward and in
+    // reverse order on two fresh road networks yields the same reference lanes
+    for (const auto &[scenario, obstacleIds] : std::vector<std::pair<std::string, std::set<size_t>>>{
+             {"/ZAM_CARLA-10/ZAM_CARLA-10_1_T-1.pb", {542, 547}},
+             {"/predicates/DEU_TestTurnLeft-1/DEU_TestTurnLeft-1_2_T-1.pb", {1000, 1001}}}) {
+        SCOPED_TRACE(scenario);
+        const std::string path{TestUtils::getTestScenarioDirectory() + scenario};
+        const auto &[obstaclesForward, roadNetworkForward, timeStepSizeForward, planningProblemsForward] =
+            InputUtils::getDataFromCommonRoad(path);
+        const auto &[obstaclesReverse, roadNetworkReverse, timeStepSizeReverse, planningProblemsReverse] =
+            InputUtils::getDataFromCommonRoad(path);
+        roadNetworkForward->setIdCounterRef(std::make_shared<size_t>(123456789));
+        roadNetworkReverse->setIdCounterRef(std::make_shared<size_t>(123456789));
+
+        const auto referenceOf{[](const std::shared_ptr<Obstacle> &obstacle,
+                                  const std::shared_ptr<RoadNetwork> &roadNetwork, const size_t timeStep) {
+            std::vector<size_t> ids;
+            for (const auto &lanelet : obstacle->getReferenceLane(roadNetwork, timeStep)->getContainedLanelets())
+                ids.push_back(lanelet->getId());
+            return ids;
+        }};
+        std::vector<std::pair<size_t, size_t>> requests; // (obstacle index, time step)
+        for (size_t idx{0}; idx < obstaclesForward.size(); ++idx)
+            if (obstacleIds.count(obstaclesForward[idx]->getId()) != 0)
+                for (size_t timeStep{obstaclesForward[idx]->getFirstTimeStep()};
+                     timeStep <= obstaclesForward[idx]->getFinalTimeStep(); timeStep += 10)
+                    requests.emplace_back(idx, timeStep);
+        std::vector<std::vector<size_t>> forward(requests.size());
+        std::vector<std::vector<size_t>> reverse(requests.size());
+        for (size_t i{0}; i < requests.size(); ++i)
+            forward[i] = referenceOf(obstaclesForward[requests[i].first], roadNetworkForward, requests[i].second);
+        for (size_t i{requests.size()}; i-- > 0;)
+            reverse[i] = referenceOf(obstaclesReverse[requests[i].first], roadNetworkReverse, requests[i].second);
+        for (size_t i{0}; i < requests.size(); ++i)
+            EXPECT_EQ(forward[i], reverse[i]) << "obstacle " << obstaclesForward[requests[i].first]->getId()
+                                              << " at time step " << requests[i].second;
+    }
 }
 
 TEST_F(ObstacleTest, TestGetFirstTrajectoryTimeStep) {

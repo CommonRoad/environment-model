@@ -143,34 +143,25 @@ lane_operations::createLanesBySingleLanelets(const std::vector<std::shared_ptr<L
                                              const double fovFront, const int numIntersections, const vertex position) {
     std::vector<std::shared_ptr<Lane>> lanes;
 
+    // The lanes depend only on the initial lanelets, the position, and the fields of view, not on which lanes were
+    // created before: lanes are never taken over from earlier calls at other positions. An existing lane object is
+    // reused only if it consists of exactly the same lanelets, which avoids recomputing its geometry.
+    const auto laneByContainedLanelets{[&roadNetwork](const std::vector<std::shared_ptr<Lanelet>> &containedLanelets) {
+        lanelet_id_set ids;
+        for (const auto &let : containedLanelets)
+            ids.insert(let->getId());
+        if (auto existing{roadNetwork->findLaneByContainedLanelets(ids)})
+            return existing;
+        return createLaneByContainedLanelets(containedLanelets, ++*roadNetwork->getIdCounterRef());
+    }};
+
     // create lanes
     for (const auto &lanelet : initialLanelets) {
         // neglect border since this is no real lane
         if (lanelet->hasLaneletType(LaneletType::border))
             continue;
 
-        // check for existing lanes
-        auto newLanes{roadNetwork->findLanesByBaseLanelet(lanelet->getId())};
-        if (!newLanes.empty()) {
-            bool existing{false};
-            for (const auto &newLane : newLanes) {
-                const auto idx{newLane->findClosestIndex(position.x, position.y, true)};
-                const double rearLength{newLane->getPathLength().at(idx)};
-                if (const double frontLength{newLane->getPathLength().back() - newLane->getPathLength().at(idx)};
-                    !std::any_of(lanes.begin(), lanes.end(),
-                                 [newLane](const std::shared_ptr<Lane> &lane) {
-                                     return newLane->getContainedLaneletIDs() == lane->getContainedLaneletIDs();
-                                 }) and
-                    (frontLength > fovFront or newLane->getContainedLanelets().back()->getSuccessors().empty()) and
-                    (rearLength > fovRear or newLane->getContainedLanelets().at(0)->getPredecessors().empty())) {
-                    lanes.push_back(newLane);
-                    existing = true;
-                }
-            }
-            if (existing) // lane was already created based on this initial lanelet -> continue with next lanelet
-                continue;
-        }
-
+        std::vector<std::shared_ptr<Lane>> newLanes;
         const auto idx{lanelet->findClosestIndex(position.x, position.y, true)};
         auto newLaneSuccessorParts{combineLaneletAndSuccessorsToLane(lanelet, fovFront, numIntersections, {},
                                                                      -lanelet->getPathLength().at(idx))};
@@ -183,34 +174,29 @@ lane_operations::createLanesBySingleLanelets(const std::vector<std::shared_ptr<L
                     std::vector<std::shared_ptr<Lanelet>> containedLanelets{lanePre};
                     std::reverse(containedLanelets.begin(), containedLanelets.end());
                     containedLanelets.insert(containedLanelets.end(), laneSuc.begin() + 1, laneSuc.end());
-                    if (auto newLane{
-                            createLaneByContainedLanelets(containedLanelets, ++*roadNetwork->getIdCounterRef())};
+                    if (auto newLane{laneByContainedLanelets(containedLanelets)};
                         newLane->getContainedLaneletIDs().find(lanelet->getId()) !=
                         newLane->getContainedLaneletIDs().end())
                         newLanes.push_back(newLane);
                 }
         else if (!newLaneSuccessorParts.empty())
-            for (const auto &laneSuc : newLaneSuccessorParts) {
-                auto newLane{createLaneByContainedLanelets(laneSuc, ++*roadNetwork->getIdCounterRef())};
-                if (newLane->getContainedLaneletIDs().find(lanelet->getId()) != newLane->getContainedLaneletIDs().end())
-                    newLanes.push_back(newLane);
-                newLanes.push_back(newLane);
-            }
+            for (const auto &laneSuc : newLaneSuccessorParts)
+                newLanes.push_back(laneByContainedLanelets(laneSuc));
         else
-            for (const auto &lanePre : newLanePredecessorParts) {
-                auto newLane{createLaneByContainedLanelets(lanePre, ++*roadNetwork->getIdCounterRef())};
-                if (newLane->getContainedLaneletIDs().find(lanelet->getId()) != newLane->getContainedLaneletIDs().end())
-                    newLanes.push_back(newLane);
-                newLanes.push_back(newLane);
-            }
+            for (const auto &lanePre : newLanePredecessorParts)
+                newLanes.push_back(laneByContainedLanelets(lanePre));
         if (newLanes.empty()) {
             // required if e.g., initial lanelet not part of new lane, e.g., in sidewalks where successors are wrongly
             // assigned
-            auto newLanelet{Lanelet(++*roadNetwork->getIdCounterRef(), lanelet->getLeftBorderVertices(),
-                                    lanelet->getRightBorderVertices(), {}, {}, lanelet->getLaneletTypes(),
-                                    lanelet->getUsersOneWay(), lanelet->getUsersBidirectional())};
-            std::vector clanelets{lanelet};
-            newLanes.push_back(std::make_shared<Lane>(clanelets, newLanelet));
+            if (auto existing{roadNetwork->findLaneByContainedLanelets({lanelet->getId()})})
+                newLanes.push_back(existing);
+            else {
+                auto newLanelet{Lanelet(++*roadNetwork->getIdCounterRef(), lanelet->getLeftBorderVertices(),
+                                        lanelet->getRightBorderVertices(), {}, {}, lanelet->getLaneletTypes(),
+                                        lanelet->getUsersOneWay(), lanelet->getUsersBidirectional())};
+                std::vector clanelets{lanelet};
+                newLanes.push_back(std::make_shared<Lane>(clanelets, newLanelet));
+            }
         }
         newLanes = roadNetwork->addLanes(newLanes, lanelet->getId());
         for (const auto &newLane : newLanes)

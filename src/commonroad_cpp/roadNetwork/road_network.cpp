@@ -188,6 +188,11 @@ std::vector<std::shared_ptr<Lane>> RoadNetwork::findLanesByContainedLanelet(cons
     const auto it = lanesByContainedLaneletIndex_.find(laneletID);
     return it != lanesByContainedLaneletIndex_.end() ? it->second : std::vector<std::shared_ptr<Lane>>{};
 }
+std::shared_ptr<Lane> RoadNetwork::findLaneByContainedLanelets(const lanelet_id_set &laneletIDs) const {
+    const auto it = lanes.find(laneletIDs);
+    return it != lanes.end() ? it->second.second : nullptr;
+}
+
 void RoadNetwork::setIdCounterRef(const std::shared_ptr<size_t> &idCounter) {
     if (idCounterRef == nullptr)
         idCounterRef = idCounter;

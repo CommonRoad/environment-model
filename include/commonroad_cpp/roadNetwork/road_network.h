@@ -206,6 +206,14 @@ class RoadNetwork {
     std::vector<std::shared_ptr<Lane>> findLanesByContainedLanelet(size_t laneletID);
 
     /**
+     * Searches for the existing lane which consists of exactly the lanelets with the provided IDs.
+     *
+     * @param laneletIDs IDs of the contained lanelets.
+     * @return Pointer to the existing lane or nullptr if no such lane exists.
+     */
+    [[nodiscard]] std::shared_ptr<Lane> findLaneByContainedLanelets(const lanelet_id_set &laneletIDs) const;
+
+    /**
      * Setter for idCounterRef.
      *
      * @param idCounter Pointer to ID counter of world object

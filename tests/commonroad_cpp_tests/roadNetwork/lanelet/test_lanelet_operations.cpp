@@ -4,6 +4,7 @@
 
 #include "../../interfaces/utility_functions.h"
 #include "test_lanelet_operations.h"
+#include <algorithm>
 #include <commonroad_cpp/interfaces/commonroad/input_utils.h>
 
 void LaneletOperationsTest::SetUp() {
@@ -128,6 +129,53 @@ TEST_F(LaneletOperationsTest, CreateInterstateLanes) {
     EXPECT_EQ(lanes.at(1)->getContainedLanelets().size(), 10);
     EXPECT_EQ(lanes.at(1)->getContainedLanelets().front()->getId(), 11);
     EXPECT_EQ(lanes.at(1)->getContainedLanelets().back()->getId(), 20);
+}
+
+TEST_F(LaneletOperationsTest, CreateLanesIndependentOfEarlierRequests) {
+    // the lanes of a lanelet at a position must not depend on the lanes requested before (e.g., at other positions):
+    // the same requests in forward and in reverse order on two fresh road networks yield the same lanes
+    for (const auto *scenario : {"/predicates/DEU_TestOvertakingExitRamp-1/DEU_TestOvertakingExitRamp-1_1_T-1.pb",
+                                 "/predicates/ZAM_Test-2/ZAM_Test-2_1_T-1.pb", "/DEU_Muc-2/DEU_Muc-2_1_T-1.pb"}) {
+        SCOPED_TRACE(scenario);
+        const std::string path{TestUtils::getTestScenarioDirectory() + scenario};
+        const auto &[obstaclesForward, roadNetworkForward, timeStepSizeForward, planningProblemsForward] =
+            InputUtils::getDataFromCommonRoad(path);
+        const auto &[obstaclesReverse, roadNetworkReverse, timeStepSizeReverse, planningProblemsReverse] =
+            InputUtils::getDataFromCommonRoad(path);
+        roadNetworkForward->setIdCounterRef(std::make_shared<size_t>(123456789));
+        roadNetworkReverse->setIdCounterRef(std::make_shared<size_t>(123456789));
+
+        // requests: every lanelet at the start, the middle, and the end of its center line
+        std::vector<std::pair<size_t, vertex>> requests;
+        for (const auto &lanelet : roadNetworkForward->getLaneletNetwork()) {
+            const auto &center{lanelet->getCenterVertices()};
+            for (const auto idx : {size_t{0}, center.size() / 2, center.size() - 1})
+                requests.emplace_back(lanelet->getId(), center.at(idx));
+        }
+
+        const auto lanesOf{
+            [](const std::shared_ptr<RoadNetwork> &roadNetwork, const size_t laneletId, const vertex &position) {
+                std::vector<std::vector<size_t>> result;
+                for (const auto &lane : lane_operations::createLanesBySingleLanelets(
+                         {roadNetwork->findLaneletById(laneletId)}, roadNetwork, 50, 50, 2, position)) {
+                    std::vector<size_t> ids;
+                    for (const auto &let : lane->getContainedLanelets())
+                        ids.push_back(let->getId());
+                    result.push_back(ids);
+                }
+                std::sort(result.begin(), result.end());
+                return result;
+            }};
+        std::vector<std::vector<std::vector<size_t>>> forward(requests.size());
+        std::vector<std::vector<std::vector<size_t>>> reverse(requests.size());
+        for (size_t i{0}; i < requests.size(); ++i)
+            forward[i] = lanesOf(roadNetworkForward, requests[i].first, requests[i].second);
+        for (size_t i{requests.size()}; i-- > 0;)
+            reverse[i] = lanesOf(roadNetworkReverse, requests[i].first, requests[i].second);
+        for (size_t i{0}; i < requests.size(); ++i)
+            EXPECT_EQ(forward[i], reverse[i]) << "lanelet " << requests[i].first << " at (" << requests[i].second.x
+                                              << ", " << requests[i].second.y << ")";
+    }
 }
 
 TEST_F(LaneletOperationsTest, CreateLanesByLaneletsSingleSimpleIntersection) {

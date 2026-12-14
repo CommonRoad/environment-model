@@ -54,14 +54,12 @@ TEST_F(InIntersectionConflictAreaPredicateTest, TestScenario1) {
     EXPECT_FALSE(pred.booleanEvaluation(34, world, obstaclesScenarioOne.at(1), obstaclesScenarioOne.at(0)));
 
     EXPECT_FALSE(pred.booleanEvaluation(42, world, obstaclesScenarioOne.at(0), obstaclesScenarioOne.at(1)));
-    EXPECT_FALSE(pred.booleanEvaluation(42, world, obstaclesScenarioOne.at(1), obstaclesScenarioOne.at(0))); //
-    //   depends on selected reference since it is not clear whether vehicle turns
+    // obstacle 1000 stops in the intersection where the straight and the turning lanelets overlap; its reference is the
+    // left-turn lane (closest to its final position, it drifts to the left), whose conflict area 1001 has entered
+    EXPECT_TRUE(pred.booleanEvaluation(42, world, obstaclesScenarioOne.at(1), obstaclesScenarioOne.at(0)));
 
     EXPECT_FALSE(pred.booleanEvaluation(44, world, obstaclesScenarioOne.at(0), obstaclesScenarioOne.at(1)));
-    EXPECT_FALSE(pred.booleanEvaluation(
-        44, world, obstaclesScenarioOne.at(1),
-        obstaclesScenarioOne.at(0))); // depends on selected reference since it is not clear whether
-    //        vehicle turns
+    EXPECT_TRUE(pred.booleanEvaluation(44, world, obstaclesScenarioOne.at(1), obstaclesScenarioOne.at(0)));
 
     EXPECT_FALSE(pred.booleanEvaluation(50, world, obstaclesScenarioOne.at(1), obstaclesScenarioOne.at(0)));
     EXPECT_FALSE(pred.booleanEvaluation(50, world, obstaclesScenarioOne.at(0), obstaclesScenarioOne.at(1)));
