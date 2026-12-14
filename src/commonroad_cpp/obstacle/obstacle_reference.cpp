@@ -1,6 +1,10 @@
+#include <algorithm>
+#include <cmath>
 #include <commonroad_cpp/obstacle/obstacle_reference.h>
 #include <commonroad_cpp/roadNetwork/lanelet/lane_operations.h>
 #include <commonroad_cpp/roadNetwork/lanelet/lanelet_operations.h>
+#include <limits>
+#include <numeric>
 
 std::vector<std::shared_ptr<Lane>>
 obstacle_reference::computeRef(Obstacle &obstacle, const std::shared_ptr<RoadNetwork> &roadNetwork, size_t timeStep) {
@@ -68,54 +72,95 @@ obstacle_reference::computeRefGivenLanes(Obstacle &obstacle, const std::shared_p
     return relevantOccupiedLanes;
 }
 
+namespace {
+/**
+ * Distance of a point to the center line of a lane.
+ */
+double distanceToCenterLine(const Lane &lane, const double xPos, const double yPos) {
+    const auto &center{lane.getCenterVertices()};
+    if (center.size() == 1)
+        return std::hypot(center.front().x - xPos, center.front().y - yPos);
+    double distance{std::numeric_limits<double>::max()};
+    for (size_t i{1}; i < center.size(); ++i) {
+        const double dx{center[i].x - center[i - 1].x};
+        const double dy{center[i].y - center[i - 1].y};
+        const double squaredLength{dx * dx + dy * dy};
+        const double ratio{
+            squaredLength > 0.0
+                ? std::clamp(((xPos - center[i - 1].x) * dx + (yPos - center[i - 1].y) * dy) / squaredLength, 0.0, 1.0)
+                : 0.0};
+        distance =
+            std::min(distance, std::hypot(center[i - 1].x + ratio * dx - xPos, center[i - 1].y + ratio * dy - yPos));
+    }
+    return distance;
+}
+
+/**
+ * Lanelet IDs of a lane in driving direction.
+ */
+std::vector<size_t> containedLaneletIds(const Lane &lane) {
+    std::vector<size_t> ids;
+    for (const auto &lanelet : lane.getContainedLanelets())
+        ids.push_back(lanelet->getId());
+    return ids;
+}
+} // namespace
+
 std::vector<std::shared_ptr<Lane>>
 obstacle_reference::countOccupanciesOverTime(Obstacle &obstacle, const std::shared_ptr<RoadNetwork> &roadNetwork,
                                              size_t timeStep,
                                              std::vector<std::shared_ptr<Lane>> &relevantOccupiedLanes) {
     if (relevantOccupiedLanes.size() > 1) { // iterate over all time steps starting from current time step and count
                                             // occupied lanelets in driving direction which are part of lanes
-        std::map<size_t, size_t> numOccupancies;
+        // Ties between the candidates are broken by their order below (the first one is kept). The order must not
+        // depend on the order in which lanes were created (e.g., via lane IDs): sort the candidates by the distance of
+        // the obstacle's final position to their center lines, i.e., prefer the lane on which the obstacle ends up,
+        // and then by their lanelet IDs.
+        const auto finalState{obstacle.getStateByTimeStep(obstacle.getFinalTimeStep())};
+        std::vector<std::pair<double, std::vector<size_t>>> keys;
+        for (const auto &lane : relevantOccupiedLanes)
+            keys.emplace_back(distanceToCenterLine(*lane, finalState->getXPosition(), finalState->getYPosition()),
+                              containedLaneletIds(*lane));
+        std::vector<size_t> order(relevantOccupiedLanes.size());
+        std::iota(order.begin(), order.end(), 0);
+        std::sort(order.begin(), order.end(),
+                  [&keys](const size_t lhs, const size_t rhs) { return keys[lhs] < keys[rhs]; });
+        std::vector<std::shared_ptr<Lane>> sortedLanes;
+        for (const auto idx : order)
+            sortedLanes.push_back(relevantOccupiedLanes[idx]);
+        relevantOccupiedLanes = sortedLanes;
+
+        std::vector<size_t> numOccupancies(relevantOccupiedLanes.size(), 0);
         for (size_t newTimeStep{timeStep}; newTimeStep <= obstacle.getFinalTimeStep(); ++newTimeStep) {
             auto occLanelets{obstacle.getOccupiedLaneletsRoadByShape(roadNetwork, newTimeStep)};
-            for (const auto &lane : relevantOccupiedLanes)
-                if (lane->contains(occLanelets))
-                    numOccupancies[lane->getId()]++;
+            for (size_t i{0}; i < relevantOccupiedLanes.size(); ++i)
+                if (relevantOccupiedLanes[i]->contains(occLanelets))
+                    numOccupancies[i]++;
         }
 
-        if (!numOccupancies.empty()) { // find lane with most occupancies
-            auto mostOcc{
-                std::max_element(numOccupancies.begin(), numOccupancies.end(),
-                                 [](const auto &val1, const auto &val2) { return val1.second < val2.second; })};
+        if (std::any_of(numOccupancies.begin(), numOccupancies.end(),
+                        [](const size_t num) { return num > 0; })) { // find lane with most occupancies
+            const size_t mostOcc{*std::max_element(numOccupancies.begin(), numOccupancies.end())};
 
             // add all lanes with the maximum number of occupancies to the result vector
             std::vector<std::shared_ptr<Lane>> maxOccupancyLanes;
-            for (const auto &entry : numOccupancies) {
-                if (entry.second == mostOcc->second) {
-                    auto lane = std::find_if(
-                        relevantOccupiedLanes.begin(), relevantOccupiedLanes.end(),
-                        [&entry](const std::shared_ptr<Lane> &lane) { return lane->getId() == entry.first; });
-                    auto idx{(*lane)->findClosestIndex(obstacle.getStateByTimeStep(timeStep)->getXPosition(),
-                                                       obstacle.getStateByTimeStep(timeStep)->getYPosition())};
-                    if (lane != relevantOccupiedLanes.end() and
-                        (*lane)->getPathLength().back() - (*lane)->getPathLength().at(idx) >=
+            for (size_t i{0}; i < relevantOccupiedLanes.size(); ++i) {
+                if (numOccupancies[i] == mostOcc) {
+                    const auto &lane{relevantOccupiedLanes[i]};
+                    auto idx{lane->findClosestIndex(obstacle.getStateByTimeStep(timeStep)->getXPosition(),
+                                                    obstacle.getStateByTimeStep(timeStep)->getYPosition())};
+                    if (lane->getPathLength().back() - lane->getPathLength().at(idx) >=
                             obstacle.getSensorParameters().getFieldOfViewFront() and
-                        (*lane)->getPathLength().at(idx) - (*lane)->getPathLength().at(0) >=
+                        lane->getPathLength().at(idx) - lane->getPathLength().at(0) >=
                             obstacle.getSensorParameters().getFieldOfViewRear())
-                        maxOccupancyLanes.push_back(*lane);
+                        maxOccupancyLanes.push_back(lane);
                 }
             }
             // if check for fov is too restrictive, do not consider it (e.g., end of road network)
-            if (maxOccupancyLanes.empty()) {
-                for (const auto &entry : numOccupancies) {
-                    if (entry.second == mostOcc->second) {
-                        auto lane = std::find_if(
-                            relevantOccupiedLanes.begin(), relevantOccupiedLanes.end(),
-                            [&entry](const std::shared_ptr<Lane> &lane) { return lane->getId() == entry.first; });
-                        if (lane != relevantOccupiedLanes.end())
-                            maxOccupancyLanes.push_back(*lane);
-                    }
-                }
-            }
+            if (maxOccupancyLanes.empty())
+                for (size_t i{0}; i < relevantOccupiedLanes.size(); ++i)
+                    if (numOccupancies[i] == mostOcc)
+                        maxOccupancyLanes.push_back(relevantOccupiedLanes[i]);
             relevantOccupiedLanes = maxOccupancyLanes;
 
             // consider all lanes with highest fov coverage percentage
