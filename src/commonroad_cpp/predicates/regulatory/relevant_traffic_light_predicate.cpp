@@ -13,9 +13,13 @@ bool RelevantTrafficLightPredicate::booleanEvaluation(size_t timeStep, const std
                                                       bool setBased) {
     if (!regulatory_elements_utils::activeTrafficLights(timeStep, obstacleK, world->getRoadNetwork()).empty())
         return true;
+    // the obstacle's own lanes at this time step, not all lanes ever created from the lanelet, so that the verdict does
+    // not depend on the lanes requested before
+    const auto occupiedLanes{obstacleK->getOccupiedLanes(world->getRoadNetwork(), timeStep)};
     for (const auto &lanelet : obstacleK->getOccupiedLaneletsByShape(world->getRoadNetwork(), timeStep)) {
-        auto lanes{world->getRoadNetwork()->findLanesByBaseLanelet(lanelet->getId())};
-        for (const auto &lane : lanes) {
+        for (const auto &lane : occupiedLanes) {
+            if (lane->getContainedLaneletIDs().count(lanelet->getId()) == 0)
+                continue;
             auto relevantLanelets{lane->getSuccessorLanelets(lanelet)};
             for (const auto &let : relevantLanelets) {
                 // TODO improve
